@@ -36,3 +36,14 @@
 
 3. 单独复核异常路径，执行 `python -c "from probe.window import launch; from subprocess import PIPE; p=launch(PIPE); out,err=p.communicate(b'PING\r\n',timeout=5); print(repr(out)); print(err.decode()); print(p.returncode)"`。初次宿主终端展示中文乱码，设置 `$env:PYTHONIOENCODING='utf-8'` 后重跑，诊断为 `peer.zby:2:27: InputError: 输入流已结束（EOF）`，包含源码和位置标记。子进程行为一致。
 4. 创建 README.md，记录窗口命令、直接解释器命令、环境变量、行协议和复测方法。技术验收完成，课程用户审核待进行。当前 peer.zby 共 13 个非空物理行，属于探针；最终游戏的 200 行有效代码验收留在后续阶段。现有 3 秒期限只在本机短命令上验证，完整游戏的状态大小和响应耗时尚待测量。
+
+## 第二轮 · 用户审核通过，开始游戏核心
+
+提示词见 [第二轮原文](prompts/002-game-core.md)。修改前执行 git branch --show-current、git status --short --branch、git diff --cached --stat、git log -4 --oneline；main 干净，基线 65764a0。复核参考指南以及规范 §4–10。
+计划使用行优先的一维 int[]、结构体快照、按方向读取行列的共用合并函数。固定种子驱动 ZBY 整数伪随机序列。先直接调用规则函数核对边界，再接入标准流和独立测试。正式协议无需提供注入棋盘的调试指令。
+
+### 规则实现与首次解释执行
+
+新增 game/dusk2048.zby。Position 保存行优先棋盘、分数、有效步数、阶段、达标标志和随机游标。Game 保留初始种子和至多一个旧 Position。ZBY 结构体/数组共享引用，移动先 clone 当前局面，仅在变化时提交候选局面。读写行共用面向目标边的坐标映射，略过 0，每次消费一个数或一对相等数；新值累加到分数。胜利暂停优先于死局，继续时重新判断可移动性。
+随机数采用 Park–Miller 16807，先从行优先空位表抽位置，再十选一生成 4，其余生成 2；拒绝末端不完整区间以避免模偏差。未移动时不调用随机函数。
+在 PowerShell 设 PYTHONPATH 后用 here-string 输入 python -，临时文件拼接正式源码与调用，执行 python -B -u -m zby <临时 smoke.zby>。种子 1 初始非零位置为 6、8，各为 2。直接压缩 [2,2,2,2] 和 [0,2,2,4] 两行分别得到 [4,4,0,0]，两个 changed 都为 true，合计 12 分，stderr 空。此步仅验收规则函数，协议入口待接入。

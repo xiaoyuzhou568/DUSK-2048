@@ -1,0 +1,190 @@
+// DUSK 2048. Board indices increase across each row, then down.
+struct Position {
+    board: int[];
+    score: int;
+    turns: int;
+    phase: string;
+    achieved: bool;
+    rng: int;
+}
+
+struct Game {
+    current: Position;
+    history: Position[];
+    seed: int;
+}
+
+fn empty_position(seed: int) -> Position {
+    let cells: int[] = [];
+    for (let i: int = 0; i < 16; i = i + 1) {
+        push(cells, 0);
+    }
+    return Position { board: cells, score: 0, turns: 0, phase: "IDLE", achieved: false, rng: seed };
+}
+
+fn new_session() -> Game {
+    return Game { current: empty_position(1), history: [], seed: 1 };
+}
+
+// Park-Miller states are 1..2147483646. Discard the incomplete final bucket.
+fn draw_index(pos: Position, count: int) -> int {
+    let population: int = 2147483646;
+    let limit: int = population - population % count;
+    while (true) {
+        pos.rng = (pos.rng * 16807) % 2147483647;
+        let sample: int = pos.rng - 1;
+        if (sample < limit) {
+            return sample % count;
+        }
+    }
+}
+
+fn spawn_tile(pos: Position) -> void {
+    let spaces: int[] = [];
+    for (let i: int = 0; i < len(pos.board); i = i + 1) {
+        if (pos.board[i] == 0) {
+            push(spaces, i);
+        }
+    }
+    if (len(spaces) == 0) {
+        return;
+    }
+    let cell: int = spaces[draw_index(pos, len(spaces))];
+    let value: int = 2;
+    if (draw_index(pos, 10) == 0) {
+        value = 4;
+    }
+    pos.board[cell] = value;
+}
+
+fn start_game(game: Game, seed: int) -> void {
+    game.seed = seed;
+    game.history = [];
+    game.current = empty_position(seed);
+    game.current.phase = "PLAY";
+    spawn_tile(game.current);
+    spawn_tile(game.current);
+}
+
+// offset zero always faces the destination edge.
+fn cell_index(direction: string, lane: int, offset: int) -> int {
+    if (direction == "LEFT") {
+        return lane * 4 + offset;
+    }
+    if (direction == "RIGHT") {
+        return lane * 4 + 3 - offset;
+    }
+    if (direction == "UP") {
+        return offset * 4 + lane;
+    }
+    return (3 - offset) * 4 + lane;
+}
+
+fn compact_lane(board: int[], direction: string, lane: int) -> int[] {
+    let tiles: int[] = [];
+    for (let offset: int = 0; offset < 4; offset = offset + 1) {
+        let value: int = board[cell_index(direction, lane, offset)];
+        if (value != 0) {
+            push(tiles, value);
+        }
+    }
+    return tiles;
+}
+
+// Consume each input exactly once. A merged output never reenters the input.
+fn merge_lane(pos: Position, direction: string, lane: int) -> bool {
+    let tiles: int[] = compact_lane(pos.board, direction, lane);
+    let cursor: int = 0;
+    let changed: bool = false;
+    for (let offset: int = 0; offset < 4; offset = offset + 1) {
+        let output: int = 0;
+        if (cursor < len(tiles)) {
+            output = tiles[cursor];
+            cursor = cursor + 1;
+            if (cursor < len(tiles) and tiles[cursor] == output) {
+                output = output * 2;
+                pos.score = pos.score + output;
+                cursor = cursor + 1;
+            }
+        }
+        let index: int = cell_index(direction, lane, offset);
+        if (pos.board[index] != output) {
+            pos.board[index] = output;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+fn can_move(board: int[]) -> bool {
+    for (let i: int = 0; i < len(board); i = i + 1) {
+        if (board[i] == 0) {
+            return true;
+        }
+        if (i % 4 < 3 and board[i] == board[i + 1]) {
+            return true;
+        }
+        if (i < 12 and board[i] == board[i + 4]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn reached_target(board: int[]) -> bool {
+    for (let i: int = 0; i < len(board); i = i + 1) {
+        if (board[i] >= 2048) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn update_phase(pos: Position) -> void {
+    if (not pos.achieved and reached_target(pos.board)) {
+        pos.achieved = true;
+        pos.phase = "WON";
+    } else if (not can_move(pos.board)) {
+        pos.phase = "LOST";
+    } else {
+        pos.phase = "PLAY";
+    }
+}
+
+fn move_turn(game: Game, direction: string) -> string {
+    if (game.current.phase != "PLAY") {
+        return "BLOCKED";
+    }
+    let next: Position = clone(game.current);
+    let changed: bool = false;
+    for (let lane: int = 0; lane < 4; lane = lane + 1) {
+        if (merge_lane(next, direction, lane)) {
+            changed = true;
+        }
+    }
+    if (not changed) {
+        return "UNCHANGED";
+    }
+    next.turns = next.turns + 1;
+    spawn_tile(next);
+    update_phase(next);
+    game.history = [game.current];
+    game.current = next;
+    return "MOVED";
+}
+
+fn undo_turn(game: Game) -> string {
+    if (len(game.history) == 0) {
+        return "NO_UNDO";
+    }
+    game.current = pop(game.history);
+    return "UNDONE";
+}
+
+fn continue_game(game: Game) -> string {
+    if (game.current.phase != "WON") {
+        return "BLOCKED";
+    }
+    update_phase(game.current);
+    return "CONTINUED";
+}
