@@ -14,7 +14,9 @@ python -m app.main
 
 方向键或 WASD 移动。撤销可回到上一步并恢复随机游标。重新开始使用本局种子重玩；重新启动应用会选取新的开局种子。胜利后可继续，死局后可撤销或重新开始。窗口关闭会向同一个 ZBY 进程发送 QUIT。
 
-![种子 12，第 12 个有效步，36 分](docs/dusk-2048-desktop.png)
+![After Sunset 暮色之后，种子 12，第 12 个有效步，36 分](docs/after-sunset-desktop.png)
+
+上图与第三阶段截图使用相同的窗口尺寸和按键序列。新块短暂放大，得分时分数旁显示本步增量。终局操作来自 ZBY 返回的阶段。[第三阶段对照图](docs/dusk-2048-desktop.png) · [达成 2048](docs/after-sunset-win.png) · [本局结束](docs/after-sunset-loss.png)
 
 ## 运行游戏核心
 
@@ -59,3 +61,5 @@ python -m unittest discover -s tests -v
 第三阶段也可以在上面的命令后追加 `-k GuiProtocolTests` 验证解析器、`-k ViewTests` 验证 Tk 绘制与按钮，或 `-k DesktopIntegrationTests` 验证窗口到真实解释器的完整交互。整局测试从 INIT 走到 LOST；胜利测试仅在临时脚本中设置近胜棋盘，经正式移动与协议函数触发 WON 和 CONTINUED。
 
 [开发记录](docs/agent-development-record.md) · [第一轮提示词](docs/prompts/001-project-start.md) · [语言规范](reference/language-spec.md) · [Agent 指南](reference/agent-guide.md)
+
+第四阶段的 5 项专项检查可用 `python -m unittest discover -s tests -p test_visual_polish.py -v` 运行，覆盖窗口缩放、按钮反馈、终局显示和动画期间的真实键盘交互。

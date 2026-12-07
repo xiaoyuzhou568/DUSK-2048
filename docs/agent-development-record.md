@@ -98,3 +98,9 @@ $lines.Count
 
 新增 app/theme.py 管理配色、文字对比和 Canvas 山景；app/game_view.py 调整标题、计分卡、键帽提示、控件状态、数字与高值内框。依据棋盘可用尺寸对齐页眉、工具和底栏。新块使用 240ms 缓出缩放与轻微亮度变化；收到更新帧时先取消上一动画。用 ZBY 两个相邻状态的分数差短暂显示 +N、点亮棋盘边，原分数立即显示最终值。分别设置胜利暖金与失败冷灰层。
 执行 python -m unittest discover -s tests -p test_desktop.py -v，原有 7 项桌面测试全部通过（3.921 秒）。在真实 Tk 窗口以种子 12 发送 asdw asda wasw；窗口专属 ImageGrab 截到 780×840、12 步、36 分。另以临时近终局夹具向真实解释器发送 MOVE LEFT，各触发 WON / LOST，三次关闭进程均退出 0，字体报告 Microsoft YaHei UI。检查三张图时发现 Windows 的 stipple 遮罩出现高频点阵，遂改成在 Canvas 中把终局方块与文字颜色向深蓝混合，保留获胜 2048 的较高亮度。将 +N 移到分数右侧，并细化落日光晕色阶。
+
+### 视觉验收与提交索引
+
+第一节点 e2e51b0 提交主题、绘制逻辑与提示词。新增 tests/test_visual_polish.py，实际运行 python -m unittest discover -s tests -p test_visual_polish.py -v，5 项通过，1.872 秒。断言覆盖 450×550、950×640、580×920 尺寸下 16 格的正方形边界、数字与按钮是否截断、中文字体、悬停与按压颜色、单击只发送一次、撤销中断旧动画、终局样式与指令。真实客户端在鼠标重新开始后、动画尚未结束时接收左移并忽略在途的第二次按键，得到 8 分 / 1 步，关闭退出 0。
+再次检查实际 Windows 窗口截图：[优化前](dusk-2048-desktop.png)、[优化后](after-sunset-desktop.png)、[胜利](after-sunset-win.png)、[失败](after-sunset-loss.png)。两张普通局面的画幅、输入、分数和步数一致。终局截图使用临时近终局数据交由真实 ZBY 移动一次得到，明确用于展示终局。最终截图中可读到中文状态与按钮文字，已确认点阵纹理消失。该截图工具仅在取证时使用。
+README 更新实拍与复测方法。最终运行 python -m unittest discover -s tests -v：29 项全部通过（原有 24 + 新增 5），8.468 秒，退出 0。完整游戏仍为 103 步 / 976 分，含胜后继续、异常退出、EOF、超时、关闭回收回归。第二节点为本记录所在的 Git 提交「Verify After Sunset controls, resizing and Windows visuals」，可用 git log --oneline 0031831..HEAD 核对本轮历史。
