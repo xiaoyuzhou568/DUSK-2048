@@ -14,13 +14,13 @@ from tkinter import ttk
 SCRIPT = Path(__file__).with_name("peer.zby").resolve()
 
 
-def launch(stderr):
+def launch(stderr, script=SCRIPT):
     repo = Path(os.environ.get("ZBY_ROOT", "D:/ZBY-Programming-Language"))
     src = (repo / "src").resolve()
     if not (src / "zby" / "__main__.py").is_file():
         raise FileNotFoundError(f"找不到 ZBY 解释器，请检查 ZBY_ROOT：{src}")
     return subprocess.Popen(
-        [sys.executable, "-B", "-u", "-m", "zby", str(SCRIPT)],
+        [sys.executable, "-B", "-u", "-m", "zby", str(script)],
         cwd=src, env=dict(os.environ, PYTHONPATH=str(src)),
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

@@ -71,3 +71,13 @@ $lines.Count
 ```
 
 阶段验收对象为可独立执行的 ZBY 游戏核心；已提交规则和协议两个开发节点，再单独提交测试材料。当前种子由调用方明确提供，撤销深度为一步，进程退出结束会话。正式 GUI 等待用户审核后再开发。
+
+## 第三轮 · 整合 Tk 游戏窗口
+
+用户已审核第二阶段。[第三轮提示词](prompts/003-gui-integration.md) 保留正文并合并多余空行。开始前检查 git branch --show-current、git rev-parse HEAD、git status --short --branch、git diff --cached --stat、git log -5 --oneline 和 rg --files。main 干净，HEAD bb80de3；e83b9cf、59b30fa、bb80de3 及指定三份核心文件均在。逐项审阅 probe/window.py 和 docs/game-protocol.md。运行 python -m unittest discover -s tests -v，原有 14 项通过，3.011 秒。
+计划提取探针的 launch 为可指定脚本的共享启动函数，沿用独立 stderr、后台读 stdout 和 Tk 消费队列。正式窗口把启动、写入、超时和进程回收也移到后台。主线程仅允许一个在途操作，收到回包才接受下一次输入。用已有 spawned 位置播放新块动画，用分数变化高亮分数；胜负完全取自 phase。
+
+### 正式协议客户端
+
+新增 app/protocol.py、app/game_process.py 和 tests/test_gui_protocol.py。实际复用 probe.window.launch，新增可选脚本参数，默认仍启动探针。应用后台线程串行写入并 flush，stdout 读取线程只投递字节，stderr 写入独立临时文件。解析器检查 12 字段、16 格、索引边界和布尔编码。仅 Tk 消费解析完成的对象。关闭作为 QUIT 请求排在已接受操作之后。
+执行 python -m unittest discover -s tests -p test_gui_protocol.py -v，3 项通过；用 python -c 创建 GameProcess，依次发送 INIT 12、QUIT，收到 STARTED、棋盘索引 2/3 为 4、spawned=(3,2)，关闭无错误，退出 0。
