@@ -3,17 +3,7 @@ import tkinter as tk
 from time import monotonic
 
 
-BG = "#111a2b"
-PANEL = "#223149"
-CELL = "#314158"
-INK = "#fbecdb"
-MUTED = "#bcc6d3"
-GOLD = "#ffbe78"
-DARK = "#302332"
-UI = "Microsoft YaHei UI"
-TILES = {2: "#f4e7cf", 4: "#f4cca4", 8: "#ffab70", 16: "#ff916b",
-         32: "#e6806a", 64: "#ad4652", 128: "#f5cf71", 256: "#edb35b",
-         512: "#efbd76", 1024: "#ffad53", 2048: "#ffdf73"}
+from .theme import BG, SURFACE, PANEL, CELL, EDGE, INK, MUTED, GOLD, LIGHT, DARK, UI, TILES, mix, draw_sky
 
 
 def rounded(canvas, x, y, right, bottom, radius, color, **options):
@@ -24,15 +14,19 @@ def rounded(canvas, x, y, right, bottom, radius, color, **options):
 
 
 def control(parent, label, action, primary=False):
-    bg, hover = (GOLD, "#ffcf9d") if primary else (PANEL, "#374961")
+    bg, hover, pressed = (GOLD, LIGHT, "#daa359") if primary else (PANEL, "#304961", "#192e45")
     fg = DARK if primary else INK
     button = tk.Button(parent, text=label, command=action, font=(UI, 10, "bold"),
-                       bg=bg, fg=fg, activebackground=hover, activeforeground=fg,
+                       bg=bg, fg=fg, activebackground=pressed, activeforeground=fg,
                        disabledforeground="#808a9a", relief="flat", overrelief="flat",
-                       borderwidth=0, highlightthickness=0, padx=16, pady=8,
+                       borderwidth=1, highlightthickness=1, highlightbackground=bg,
+                       highlightcolor=GOLD, takefocus=True, padx=12, pady=6,
                        cursor="hand2")
-    button.bind("<Enter>", lambda _: button.configure(bg=hover))
+    button.bind("<Enter>", lambda _: button.configure(bg=hover) if button["state"] != "disabled" else None)
     button.bind("<Leave>", lambda _: button.configure(bg=bg))
+    button.bind("<ButtonPress-1>", lambda _: button.configure(bg=pressed) if button["state"] != "disabled" else None)
+    button.bind("<ButtonRelease-1>", lambda e: button.configure(
+        bg=hover if 0 <= e.x < button.winfo_width() and 0 <= e.y < button.winfo_height() else bg))
     return button
 
 
@@ -44,7 +38,7 @@ class GameView:
         self.problem = ""
         self.animation = None
         self.start_time = 0
-        self.flash_score = False
+        self.gain = 0
         root.title("DUSK 2048 · 暮色 2048")
         root.configure(bg=BG)
         w = min(780, root.winfo_screenwidth() - 50)
@@ -53,12 +47,14 @@ class GameView:
         root.minsize(min(450, w), min(550, h))
         shell = tk.Frame(root, bg=BG)
         shell.pack(fill="both", expand=True, padx=24, pady=(16, 12))
-        self.banner = tk.Canvas(shell, height=105, bg=BG, highlightthickness=0)
+        self.banner = tk.Canvas(shell, height=84, bg=BG, highlightthickness=0)
         self.banner.pack(fill="x")
-        self.banner.bind("<Configure>", self.paint_banner)
+        self.banner.bind("<Configure>", lambda e: draw_sky(self.banner, e.width, e.height))
         toolbar = tk.Frame(shell, bg=BG)
         toolbar.pack(fill="x", pady=(12, 8))
         self.score = self.metric(toolbar, "分数")
+        self.delta = tk.Label(toolbar, bg=BG, fg=GOLD, font=("Segoe UI", -15, "bold"))
+        self.delta.pack(side="left")
         self.turns = self.metric(toolbar, "有效步数")
         self.restart = control(toolbar, "重新开始", lambda: send("RESTART"))
         self.restart.pack(side="right")
@@ -66,12 +62,13 @@ class GameView:
         self.undo.pack(side="right", padx=(0, 8))
         self.board = tk.Canvas(shell, bg=BG, highlightthickness=0)
         self.board.pack(fill="both", expand=True)
-        self.board.bind("<Configure>", lambda _: self.paint_board())
         self.notice = tk.StringVar(value="正在连接 ZBY…")
         footer = tk.Frame(shell, bg=BG)
         footer.pack(fill="x", pady=(8, 0))
-        tk.Label(footer, text="↑ ↓ ← →  /  WASD 移动", bg=BG, fg=MUTED,
-                 font=(UI, 10)).pack(side="left")
+        for keys in ("↑ ↓ ← →", "W A S D"):
+            tk.Label(footer, text=keys, bg=SURFACE, fg=INK, padx=6, pady=2,
+                     font=("Segoe UI", -12, "bold")).pack(side="left", padx=(0, 5))
+        tk.Label(footer, text="移动", bg=BG, fg=MUTED, font=(UI, 9)).pack(side="left")
         tk.Label(footer, textvariable=self.notice, bg=BG, fg=GOLD,
                  font=(UI, 10)).pack(side="right")
         self.overlay = tk.Frame(self.board, bg=PANEL, padx=18, pady=16,
@@ -82,33 +79,21 @@ class GameView:
                                wraplength=300, justify="center")
         self.detail.pack(pady=(4, 8))
         self.action = control(self.overlay, "", self.overlay_action, True)
+        self.board.bind("<Configure>", lambda e: self.resize(e, (self.banner, toolbar, footer)))
+
+    def resize(self, event, aligned):
+        margin = max(2, (event.width-max(400, event.height))//2 + 2)
+        for widget in aligned:
+            widget.pack_configure(padx=margin)
+        self.paint_board(self.progress())
 
     def metric(self, parent, title):
-        frame = tk.Frame(parent, bg=BG)
-        frame.pack(side="left", padx=(0, 24))
-        tk.Label(frame, text=title, bg=BG, fg=MUTED, font=(UI, 9)).pack(anchor="w")
-        label = tk.Label(frame, text="—", bg=BG, fg=INK, font=("Segoe UI", 21, "bold"))
+        frame = tk.Frame(parent, bg=SURFACE, padx=12, pady=3)
+        frame.pack(side="left", padx=(0, 6))
+        tk.Label(frame, text=title, bg=SURFACE, fg=MUTED, font=(UI, -12)).pack(anchor="w")
+        label = tk.Label(frame, text="—", bg=SURFACE, fg=INK, font=("Segoe UI", -24, "bold"))
         label.pack(anchor="w")
         return label
-
-    def paint_banner(self, event):
-        c, w, h = self.banner, event.width, event.height
-        c.delete("all")
-        # Twilight print: a striped sun behind two silhouettes.
-        for i in range(h):
-            t = i / h
-            color = "#%02x%02x%02x" % (int(34+31*t), int(45+3*t), int(72+5*t))
-            c.create_line(0,i,w,i,fill=color)
-        sun = w * .78
-        c.create_oval(sun-32,15,sun+32,79, fill=GOLD, outline="")
-        for i in (51,59,68):
-            c.create_rectangle(sun-34,i,sun+34,i+2,fill="#40304d",outline="")
-        c.create_polygon(0,h, w*.45,h*.82, w*.61,h*.68, w*.69,h*.75, w*.84,h*.53,
-                         w,h*.79, w,h, fill="#594658", outline="")
-        c.create_polygon(0,h, w*.58,h*.96, w*.73,h*.82, w*.83,h*.89, w,h*.7,
-                         w,h, fill="#293346", outline="")
-        c.create_text(20,39,text="DUSK 2048",anchor="w",fill=INK,font=("Segoe UI",32,"bold"))
-        c.create_text(22,79,text="暮色之间，合而为一",anchor="w",fill="#f6c5a3",font=(UI,11))
 
     def overlay_action(self):
         self.send("CONTINUE" if self.state.phase == "WON" else "RESTART")
@@ -130,15 +115,19 @@ class GameView:
         self.overlay.place_forget()
         if state.phase in ("WON", "LOST"):
             won = state.phase == "WON"
-            self.headline.configure(text="达成 2048" if won else "本局结束")
-            self.detail.configure(text="已合成 2048，可以继续挑战。" if won else "棋盘已满，没有可移动的方向。")
+            accent = LIGHT if won else MUTED
+            self.overlay.configure(highlightbackground=accent, padx=24, pady=18)
+            self.headline.configure(text="达成 2048" if won else "本局结束", fg=accent)
+            caption = "可以继续挑战" if won else "没有可移动的方向"
+            self.detail.configure(text=f"{caption}\n{state.score} 分   ·   {state.turns} 步")
             self.action.configure(text="继续游戏" if won else "重新开始")
             self.action.pack()
             self.overlay.place(relx=.5, rely=.5, anchor="center")
         self.stop_animation()
         if state.event in ("STARTED", "RESTARTED", "MOVED"):
             self.start_time = monotonic()
-            self.flash_score = state.event == "MOVED" and old and state.score > old.score
+            if state.event == "MOVED" and old:
+                self.gain = max(0, state.score - old.score)
         self.animate()
 
     def error(self, message):
@@ -156,13 +145,19 @@ class GameView:
             self.root.after_cancel(self.animation)
             self.animation = None
         self.start_time = 0
-        self.flash_score = False
+        self.gain = 0
+        self.delta.configure(text="")
+        self.score.configure(fg=INK)
+
+    def progress(self):
+        return min(1, (monotonic() - self.start_time) / .24)
 
     def animate(self):
         self.animation = None
-        progress = min(1, (monotonic() - self.start_time) / .16)
+        progress = self.progress()
         self.paint_board(progress)
-        self.score.configure(fg=GOLD if self.flash_score and progress < 1 else INK)
+        self.score.configure(fg=GOLD if self.gain and progress < 1 else INK)
+        self.delta.configure(text=f"+{self.gain}" if self.gain and progress < 1 else "")
         if progress < 1:
             self.animation = self.root.after(20, self.animate)
 
@@ -174,19 +169,39 @@ class GameView:
         if side < 32:
             return
         x, y = (w-side)/2, (h-side)/2
-        rounded(c,x,y,x+side,y+side,18,PANEL)
+        # The rim responds to an increase in the authoritative score.
+        rim = mix(EDGE, GOLD, (1-progress)**2) if self.gain else EDGE
+        rounded(c,x,y,x+side,y+side,18,PANEL,outline=rim,width=1)
         gap = max(4, side*.018)
         size = (side-5*gap)/4
+        phase = self.state.phase if self.state else "IDLE"
+        shade = {"WON": .32, "LOST": .67}.get(phase, 0)
         for i in range(16):
             left = x + gap + (i % 4)*(size+gap)
             top = y + gap + (i // 4)*(size+gap)
-            rounded(c,left,top,left+size,top+size,10,CELL)
+            radius = size * .10
+            rounded(c,left,top,left+size,top+size,radius,CELL, tags=(f"cell{i}",))
             value = self.state.board[i] if self.state else 0
             if value:
-                inset = size*.15*(1-progress)**2 if i in self.state.spawned else 0
-                rounded(c,left+inset,top+inset,left+size-inset,top+size-inset,10,
-                        TILES.get(value, "#705480"))
-                font_size = int(min(size*.38, size*1.35/len(str(value))))
-                color = INK if value == 64 or value not in TILES else DARK
+                reveal = (1-progress)**3 if i in self.state.spawned else 0
+                inset = size*.22*reveal
+                face, color = TILES.get(value, ("#66537c", INK))
+                if shade:
+                    amount = .08 if phase == "WON" and value == 2048 else shade
+                    face = mix(face, BG, amount)
+                    color = mix(color, BG, amount)
+                rounded(c,left+inset,top+inset,left+size-inset,top+size-inset,
+                        radius, mix(face, LIGHT, .32*reveal), tags=(f"tile{i}",))
+                if value >= 128:
+                    edge = size*.07 + inset
+                    rounded(c,left+edge,top+edge,left+size-edge,top+size-edge,radius*.65,
+                            "",outline=mix(face, DARK, .38),width=2 if value == 2048 else 1)
+                font_size = int(min(size*.42, size*1.35/len(str(value))) * (1-.24*reveal))
                 c.create_text(left+size/2,top+size/2,text=str(value),fill=color,
                               font=("Segoe UI", -max(8,font_size), "bold"),tags=(f"value{i}",))
+        if phase == "WON":
+            cw = self.overlay.winfo_reqwidth()/2
+            ch = self.overlay.winfo_reqheight()/2
+            for pad, tone in ((6, "#544b43"), (3, "#a28761")):
+                rounded(c,w/2-cw-pad,h/2-ch-pad,w/2+cw+pad,h/2+ch+pad,7,
+                        PANEL,outline=tone,tags="aureole")
