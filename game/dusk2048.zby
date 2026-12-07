@@ -1,6 +1,7 @@
 // DUSK 2048. Board indices increase across each row, then down.
 struct Position {
     board: int[];
+    spawned: int[];
     score: int;
     turns: int;
     phase: string;
@@ -19,7 +20,7 @@ fn empty_position(seed: int) -> Position {
     for (let i: int = 0; i < 16; i = i + 1) {
         push(cells, 0);
     }
-    return Position { board: cells, score: 0, turns: 0, phase: "IDLE", achieved: false, rng: seed };
+    return Position { board: cells, spawned: [], score: 0, turns: 0, phase: "IDLE", achieved: false, rng: seed };
 }
 
 fn new_session() -> Game {
@@ -55,6 +56,7 @@ fn spawn_tile(pos: Position) -> void {
         value = 4;
     }
     pos.board[cell] = value;
+    push(pos.spawned, cell);
 }
 
 fn start_game(game: Game, seed: int) -> void {
@@ -116,19 +118,38 @@ fn merge_lane(pos: Position, direction: string, lane: int) -> bool {
     return changed;
 }
 
-fn can_move(board: int[]) -> bool {
-    for (let i: int = 0; i < len(board); i = i + 1) {
-        if (board[i] == 0) {
-            return true;
-        }
-        if (i % 4 < 3 and board[i] == board[i + 1]) {
-            return true;
-        }
-        if (i < 12 and board[i] == board[i + 4]) {
-            return true;
+fn can_slide(board: int[], direction: string) -> bool {
+    for (let lane: int = 0; lane < 4; lane = lane + 1) {
+        let previous: int = 0;
+        let gap: bool = false;
+        for (let offset: int = 0; offset < 4; offset = offset + 1) {
+            let tile: int = board[cell_index(direction, lane, offset)];
+            if (tile == 0) {
+                gap = true;
+            } else {
+                if (gap or tile == previous) {
+                    return true;
+                }
+                previous = tile;
+            }
         }
     }
     return false;
+}
+
+fn legal_moves(board: int[]) -> string {
+    let directions: string[] = ["LEFT", "RIGHT", "UP", "DOWN"];
+    let initials: string = "LRUD";
+    let allowed: string = "";
+    for (let i: int = 0; i < len(directions); i = i + 1) {
+        if (can_slide(board, directions[i])) {
+            allowed = allowed + initials[i];
+        }
+    }
+    if (len(allowed) == 0) {
+        return "-";
+    }
+    return allowed;
 }
 
 fn reached_target(board: int[]) -> bool {
@@ -144,7 +165,7 @@ fn update_phase(pos: Position) -> void {
     if (not pos.achieved and reached_target(pos.board)) {
         pos.achieved = true;
         pos.phase = "WON";
-    } else if (not can_move(pos.board)) {
+    } else if (legal_moves(pos.board) == "-") {
         pos.phase = "LOST";
     } else {
         pos.phase = "PLAY";
@@ -166,6 +187,7 @@ fn move_turn(game: Game, direction: string) -> string {
         return "UNCHANGED";
     }
     next.turns = next.turns + 1;
+    next.spawned = [];
     spawn_tile(next);
     update_phase(next);
     game.history = [game.current];
@@ -188,3 +210,148 @@ fn continue_game(game: Game) -> string {
     update_phase(game.current);
     return "CONTINUED";
 }
+
+// Requests consist of ASCII-space-separated words. Bound parsing work before
+// building tokens; invalid user input must never reach a failing conversion.
+fn words(line: string) -> string[] {
+    let result: string[] = [];
+    let word: string = "";
+    for (let i: int = 0; i < len(line); i = i + 1) {
+        if (line[i] == " ") {
+            if (len(word) > 0) {
+                push(result, word);
+                word = "";
+            }
+        } else {
+            word = word + line[i];
+        }
+    }
+    if (len(word) > 0) {
+        push(result, word);
+    }
+    return result;
+}
+
+fn read_seed(token: string) -> int {
+    if (len(token) == 0 or len(token) > 10) {
+        return 0;
+    }
+    let digits: string = "0123456789";
+    let seed: int = 0;
+    for (let i: int = 0; i < len(token); i = i + 1) {
+        let digit: int = 0;
+        while (digit < 10 and token[i] != digits[digit]) {
+            digit = digit + 1;
+        }
+        if (digit == 10) {
+            return 0;
+        }
+        seed = seed * 10 + digit;
+    }
+    if (seed > 2147483646) {
+        return 0;
+    }
+    return seed;
+}
+
+fn valid_direction(word: string) -> bool {
+    return word == "LEFT" or word == "RIGHT" or word == "UP" or word == "DOWN";
+}
+
+fn csv(numbers: int[]) -> string {
+    if (len(numbers) == 0) {
+        return "-";
+    }
+    let text: string = "";
+    for (let i: int = 0; i < len(numbers); i = i + 1) {
+        if (i > 0) {
+            text = text + ",";
+        }
+        text = text + to_string(numbers[i]);
+    }
+    return text;
+}
+
+fn send_state(game: Game, event: string) -> void {
+    let pos: Position = game.current;
+    let undoable: bool = len(game.history) > 0;
+    let moves: string = "-";
+    if (pos.phase == "PLAY") {
+        moves = legal_moves(pos.board);
+    }
+    print("STATE", event, pos.phase, pos.score, pos.turns, pos.achieved, undoable, game.seed, pos.rng, moves, csv(pos.spawned), csv(pos.board));
+}
+
+fn dispatch(game: Game, line: string) -> bool {
+    if (len(line) > 64) {
+        print("ERR TOO_LONG");
+        return true;
+    }
+    let args: string[] = words(line);
+    if (len(args) == 0) {
+        print("ERR EMPTY");
+        return true;
+    }
+    let cmd: string = args[0];
+    if (cmd == "INIT" or cmd == "MOVE") {
+        if (len(args) != 2) {
+            print("ERR ARITY");
+            return true;
+        }
+    } else if (cmd == "STATE" or cmd == "RESTART" or cmd == "UNDO" or cmd == "CONTINUE" or cmd == "QUIT") {
+        if (len(args) != 1) {
+            print("ERR ARITY");
+            return true;
+        }
+    } else {
+        print("ERR UNKNOWN");
+        return true;
+    }
+
+    if (cmd == "QUIT") {
+        print("BYE");
+        return false;
+    }
+    if (cmd == "STATE") {
+        send_state(game, "CURRENT");
+        return true;
+    }
+    if (cmd == "INIT") {
+        let seed: int = read_seed(args[1]);
+        if (seed == 0) {
+            print("ERR SEED");
+        } else {
+            start_game(game, seed);
+            send_state(game, "STARTED");
+        }
+        return true;
+    }
+    if (cmd == "MOVE" and not valid_direction(args[1])) {
+        print("ERR DIRECTION");
+        return true;
+    }
+    if (game.current.phase == "IDLE") {
+        print("ERR NOT_STARTED");
+        return true;
+    }
+    if (cmd == "RESTART") {
+        start_game(game, game.seed);
+        send_state(game, "RESTARTED");
+    } else if (cmd == "MOVE") {
+        send_state(game, move_turn(game, args[1]));
+    } else if (cmd == "UNDO") {
+        send_state(game, undo_turn(game));
+    } else {
+        send_state(game, continue_game(game));
+    }
+    return true;
+}
+
+fn serve() -> void {
+    let game: Game = new_session();
+    while (dispatch(game, input())) {
+        // The next request is read only after the current reply is complete.
+    }
+}
+
+serve();

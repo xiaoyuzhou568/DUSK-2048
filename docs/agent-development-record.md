@@ -47,3 +47,8 @@
 新增 game/dusk2048.zby。Position 保存行优先棋盘、分数、有效步数、阶段、达标标志和随机游标。Game 保留初始种子和至多一个旧 Position。ZBY 结构体/数组共享引用，移动先 clone 当前局面，仅在变化时提交候选局面。读写行共用面向目标边的坐标映射，略过 0，每次消费一个数或一对相等数；新值累加到分数。胜利暂停优先于死局，继续时重新判断可移动性。
 随机数采用 Park–Miller 16807，先从行优先空位表抽位置，再十选一生成 4，其余生成 2；拒绝末端不完整区间以避免模偏差。未移动时不调用随机函数。
 在 PowerShell 设 PYTHONPATH 后用 here-string 输入 python -，临时文件拼接正式源码与调用，执行 python -B -u -m zby <临时 smoke.zby>。种子 1 初始非零位置为 6、8，各为 2。直接压缩 [2,2,2,2] 和 [0,2,2,4] 两行分别得到 [4,4,0,0]，两个 changed 都为 true，合计 12 分，stderr 空。此步仅验收规则函数，协议入口待接入。
+
+### 接入正式通信协议
+
+在 game/dusk2048.zby 接入行协议，新增 docs/game-protocol.md，更新 README.md。没有使用模块导入、异常捕获、字符串切片或 JSON。按码点分词，对数字逐位校验，拒绝非法种子后仍可继续接收命令。选择 RESTART 重放本局种子，INIT 可换种子。首版交互经 INIT 1、MOVE LEFT、UNDO、MOVE LEFT、STATE、QUIT 验证，两次移动局面和 rng 完全相同。
+为使 GUI 直接绘制可操作方向及新块，状态帧增加合法方向和新块索引；将死局检测复用为按方向可滑动性检查。再次在设置 PYTHONPATH 后执行 `'STATE','INIT 1','MOVE LEFT','UNDO','MOVE LEFT','INIT 12','QUIT' | python -B -u -m zby game/dusk2048.zby`，退出 0，stderr 空。种子 1 开局 moves=LRUD、spawned=6,8；左移新块位置 6、rng=470211272；撤销恢复 rng=984943658；种子 12 开局产生两个 4，位于索引 3、2。协议字段与诊断见协议文档。

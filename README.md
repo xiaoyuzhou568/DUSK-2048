@@ -1,8 +1,19 @@
 # DUSK 2048 · 暮色 2048
 
-《程序设计基础》课程工程。第一阶段交付物为可操作的 Tkinter 通信测试窗口。两个按钮向同一 ZBY 进程发送指令，窗口显示实际回包。
+《程序设计基础》课程工程。第二阶段已提供独立 ZBY 游戏引擎。第一阶段的 Tkinter 通信窗口与探针保留供回归验证。
 
-## 本机运行
+## 运行游戏核心
+
+从项目根目录打开 PowerShell，执行以下命令。启动后逐行输入 `INIT 1`、`MOVE LEFT`、`STATE`、`UNDO`、`QUIT` 即可演示。
+
+```powershell
+$env:PYTHONPATH = 'D:\ZBY-Programming-Language\src'
+python -B -u -m zby game/dusk2048.zby
+```
+
+游戏源码见 [dusk2048.zby](game/dusk2048.zby)，请求、状态字段与错误码见[游戏协议](docs/game-protocol.md)。全套测试命令见下方「复测」，仅运行核心测试可使用 `python -m unittest discover -s tests -p test_game.py -v`。
+
+## 第一阶段通信窗口
 
 在项目根目录的 PowerShell 中执行以下命令。
 
