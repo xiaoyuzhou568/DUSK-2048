@@ -52,3 +52,22 @@
 
 在 game/dusk2048.zby 接入行协议，新增 docs/game-protocol.md，更新 README.md。没有使用模块导入、异常捕获、字符串切片或 JSON。按码点分词，对数字逐位校验，拒绝非法种子后仍可继续接收命令。选择 RESTART 重放本局种子，INIT 可换种子。首版交互经 INIT 1、MOVE LEFT、UNDO、MOVE LEFT、STATE、QUIT 验证，两次移动局面和 rng 完全相同。
 为使 GUI 直接绘制可操作方向及新块，状态帧增加合法方向和新块索引；将死局检测复用为按方向可滑动性检查。再次在设置 PYTHONPATH 后执行 `'STATE','INIT 1','MOVE LEFT','UNDO','MOVE LEFT','INIT 12','QUIT' | python -B -u -m zby game/dusk2048.zby`，退出 0，stderr 空。种子 1 开局 moves=LRUD、spawned=6,8；左移新块位置 6、rng=470211272；撤销恢复 rng=984943658；种子 12 开局产生两个 4，位于索引 3、2。协议字段与诊断见协议文档。
+
+### 独立测试与第二阶段验收
+
+新增 tests/test_game.py。常规交互直接运行发布入口，保留 stdin 打开逐条核对响应。罕见局面的夹具在临时文件中保留整份正式源码，先以 QUIT 结束默认会话，再附加 ZBY 赋值和同一 dispatch 调用。预期为固定棋盘、分数、阶段和协议字段，Python 仅对返回值进行解析与断言。比如种子 1 的前四个随机状态是 16807、282475249、1622650073、984943658；前两次选空位的零基序号分别为 6、7，第二次跳过已占的索引 6，故实际落在 8。
+首次执行 `python -m unittest discover -s tests -p test_game.py -v`，9 项中 8 项通过、1 项失败。测试以 [2,2,2,2] 起步，第一次左移形成 [4,4,0,0]，第二次左移实际合法，得到 MOVED、分数 16；原测试错误期待 UNCHANGED。修正夹具为 [0,4,8,0] 加三行空格，压紧后的不同数值不能再向左移动；保留对整个快照与随机游标的断言。运行 `python -m unittest discover -s tests -v -k invalid_move_preserves_snapshot_and_rng`，1 项通过，0.351 秒。
+增加拒绝采样末端边界测试，使用模逆计算使第一次抽样必落在舍弃区间的种子 739806647。运行 `python -m unittest discover -s tests -v`：全部 14 项通过，3.038 秒，退出 0。10 项游戏核心覆盖四方向、穿过空格、单/多次合并、禁止连锁、计分、无效移动、整帧协议、非法指令、初始化和固定种子生成 2/4、重置和撤销重放、胜利继续、死局及胜利与死局同一步的优先级。保留的 4 项第一阶段测试包括真实 Tk 窗口。成功的游戏解释器调用均断言 stderr 为空。既有窗口、探针和原测试文件未改动。
+
+#### 正式源码计数
+
+只读取 game/dusk2048.zby，实测 357 个物理行，203 个含可执行语句或控制条件的有效行。下列 PowerShell 排除空白、整行注释、函数/结构体头、字段声明、纯右括号及单独的 else 分隔行。当前文件没有多行表达式延续行。带类型与初值的 let 以及有条件的 else if 均计入。
+
+```powershell
+$lines = Get-Content -Encoding utf8 game/dusk2048.zby
+$skip = '^\s*(?:$|//|fn |struct |\}\s*$|\} else \{\s*$|\w+: [^;]+;\s*$)'
+$lines.Count
+($lines | Where-Object { $_ -notmatch $skip }).Count
+```
+
+阶段验收对象为可独立执行的 ZBY 游戏核心；已提交规则和协议两个开发节点，再单独提交测试材料。当前种子由调用方明确提供，撤销深度为一步，进程退出结束会话。正式 GUI 等待用户审核后再开发。
