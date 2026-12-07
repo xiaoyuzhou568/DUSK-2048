@@ -104,3 +104,9 @@ $lines.Count
 第一节点 e2e51b0 提交主题、绘制逻辑与提示词。新增 tests/test_visual_polish.py，实际运行 python -m unittest discover -s tests -p test_visual_polish.py -v，5 项通过，1.872 秒。断言覆盖 450×550、950×640、580×920 尺寸下 16 格的正方形边界、数字与按钮是否截断、中文字体、悬停与按压颜色、单击只发送一次、撤销中断旧动画、终局样式与指令。真实客户端在鼠标重新开始后、动画尚未结束时接收左移并忽略在途的第二次按键，得到 8 分 / 1 步，关闭退出 0。
 再次检查实际 Windows 窗口截图：[优化前](dusk-2048-desktop.png)、[优化后](after-sunset-desktop.png)、[胜利](after-sunset-win.png)、[失败](after-sunset-loss.png)。两张普通局面的画幅、输入、分数和步数一致。终局截图使用临时近终局数据交由真实 ZBY 移动一次得到，明确用于展示终局。最终截图中可读到中文状态与按钮文字，已确认点阵纹理消失。该截图工具仅在取证时使用。
 README 更新实拍与复测方法。最终运行 python -m unittest discover -s tests -v：29 项全部通过（原有 24 + 新增 5），8.468 秒，退出 0。完整游戏仍为 103 步 / 976 分，含胜后继续、异常退出、EOF、超时、关闭回收回归。第二节点为本记录所在的 Git 提交「Verify After Sunset controls, resizing and Windows visuals」，可用 git log --oneline 0031831..HEAD 核对本轮历史。
+
+## 最终交付 · GitHub 公开发布
+
+2026-12-07 21:20（北京时间），通过 `git push -u origin main` 将游戏提交到公开仓库 [xiaoyuzhou568/DUSK-2048](https://github.com/xiaoyuzhou568/DUSK-2048)。发布分支为 `main`，游戏最终提交 SHA 为 `6c62b1fd7068b6e46212b30e61d34cb669a907f4`。
+首次推送后，`git ls-remote origin refs/heads/main` 返回相同 SHA。通过 GitHub API 逐一核对，自根提交 `96913c1c388dd90485c18f256605dc54465e42ec` 起的全部 9 个提交 SHA 与顺序均与本地一致。27 个受控文件的路径和 Git blob ID 也全部匹配，包含游戏源码、测试、截图、开发记录和四轮提示词。
+本条记录作为独立提交 `docs: record GitHub publication` 保存。可在该提交的检出目录运行 `git rev-parse HEAD` 取得记录提交自身的完整 SHA。
