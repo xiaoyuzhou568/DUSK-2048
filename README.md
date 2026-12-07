@@ -1,6 +1,20 @@
 # DUSK 2048 · 暮色 2048
 
-《程序设计基础》课程工程。第二阶段已提供独立 ZBY 游戏引擎。第一阶段的 Tkinter 通信窗口与探针保留供回归验证。
+《程序设计基础》课程工程。用方向键移动方块，合成 2048 后可继续挑战。桌面窗口通过标准流驱动独立的 ZBY 游戏引擎。
+
+## 启动桌面游戏
+
+在项目根目录运行
+
+```powershell
+python -m app.main
+```
+
+本机验证环境为 Windows、Python 3.13.3、Tk 8.6。需要图形桌面和带 Tkinter 的 Python；游戏运行仅使用 Python 标准库。默认使用 `D:\ZBY-Programming-Language\src` 下的解释器。若解释器位于其他位置，先在同一个 PowerShell 设置仓库根目录，例如 `$env:ZBY_ROOT = 'E:\ZBY-Programming-Language'`。
+
+方向键或 WASD 移动。撤销可回到上一步并恢复随机游标。重新开始使用本局种子重玩；重新启动应用会选取新的开局种子。胜利后可继续，死局后可撤销或重新开始。窗口关闭会向同一个 ZBY 进程发送 QUIT。
+
+![种子 12，第 12 个有效步，36 分](docs/dusk-2048-desktop.png)
 
 ## 运行游戏核心
 
@@ -41,5 +55,7 @@ python -m unittest discover -s tests -v
 ```
 
 窗口测试需要可用的图形桌面，会短暂打开并自动关闭真实窗口。可追加 `-k ProtocolTests` 或 `-k WindowTests` 分组运行。测试等待逐条应答；父进程在接收前保持输入管道打开。
+
+第三阶段也可以在上面的命令后追加 `-k GuiProtocolTests` 验证解析器、`-k ViewTests` 验证 Tk 绘制与按钮，或 `-k DesktopIntegrationTests` 验证窗口到真实解释器的完整交互。整局测试从 INIT 走到 LOST；胜利测试仅在临时脚本中设置近胜棋盘，经正式移动与协议函数触发 WON 和 CONTINUED。
 
 [开发记录](docs/agent-development-record.md) · [第一轮提示词](docs/prompts/001-project-start.md) · [语言规范](reference/language-spec.md) · [Agent 指南](reference/agent-guide.md)

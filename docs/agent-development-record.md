@@ -81,3 +81,10 @@ $lines.Count
 
 新增 app/protocol.py、app/game_process.py 和 tests/test_gui_protocol.py。实际复用 probe.window.launch，新增可选脚本参数，默认仍启动探针。应用后台线程串行写入并 flush，stdout 读取线程只投递字节，stderr 写入独立临时文件。解析器检查 12 字段、16 格、索引边界和布尔编码。仅 Tk 消费解析完成的对象。关闭作为 QUIT 请求排在已接受操作之后。
 执行 python -m unittest discover -s tests -p test_gui_protocol.py -v，3 项通过；用 python -c 创建 GameProcess，依次发送 INIT 12、QUIT，收到 STARTED、棋盘索引 2/3 为 4、spawned=(3,2)，关闭无错误，退出 0。
+
+### Tk 桌面整合、整局验收与截图
+
+通信层阶段提交 8585efa。新增 app/main.py 和 app/game_view.py。窗口自适应绘制正方形棋盘；顶部以 Canvas 绘制暮色渐变、落日和山形，使用奶油、珊瑚、琥珀阶梯色。数字长度决定字号。新块短暂放大，合并引起的分数变化使计分数字短暂高亮。复用同一后台解释器，Tk 通过 after 消费队列，键盘绑定在顶层；在途期间忽略重复输入。关闭期间排队的 QUIT 会在已接受请求结束后执行。启动时选取合法种子用于 INIT，实际方块全部由 ZBY 产生。
+新增 tests/test_desktop.py。首先执行 python -m unittest discover -s tests -p test_desktop.py -v，6 项通过，3.653 秒。种子 12，测试驱动按 ZBY 给出的合法方向发真实 Tk 按键，走完 103 个有效步、976 分，进入 LOST，再从失败界面重新开始。胜利单独采用临时脚本的近胜棋盘，沿用正式引擎移动、胜负和协议函数，验证 WON 界面及按钮回到 CONTINUED / PLAY。
+使用本机 Pillow 的 ImageGrab.grab(window=hwnd) 仅截取游戏窗口；检查 780×840 图片，12 步、36 分，棋盘与返回帧一致。补上常态阶段文字「游戏中」，重新截取 [桌面演示](dusk-2048-desktop.png)。捕获工具仅用于生成证据，运行游戏无需 Pillow。更新 README 加入单命令入口、配置、控制、截图和分组测试。单独以 subprocess 启动 python -m app.main，按该进程 PID 找到可见游戏窗口，发送 WM_CLOSE，退出码 0。
+检查测试发现，向 root 生成按键不足以直接覆盖“按钮持有焦点”的要求。调整测试使事件发往当前实际焦点控件，并断言重新开始按钮已取得焦点。补充 ERR 后同一会话可查询、意外 EOF 后显示 stderr 的验证。最终执行 python -m unittest discover -s tests -v，24 项全部通过，6.756 秒，退出 0。原有 14 项；新增解析 3 项、纯 Tk 绘制 1 项、Tk 与真实解释器集成 6 项。集成覆盖四方向键、无效移动、计分、撤销、同种重开、连按、在途关闭、整局、胜利继续、意外退出与超时回收。
