@@ -1,0 +1,13 @@
+while (true) {
+    let command: string = input();
+    if (command == "PING") {
+        print("PONG");
+    } else if (command == "STATUS") {
+        print("READY");
+    } else if (command == "QUIT") {
+        print("BYE");
+        break;
+    } else {
+        print("ERR UNKNOWN");
+    }
+}

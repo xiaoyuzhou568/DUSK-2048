@@ -10,3 +10,29 @@
 4. 检查原仓库 pyproject.toml、src/zby 入口和内置函数。设置子进程搜索路径指向原仓库 src 后，`python -B -P -m zby --help` 成功显示 V0.3 CLI。-B 防止生成字节码。对原仓库的 Git -C 查询受权限限制；读取 HEAD 得到 feature/v04-ai-repair-benchmark，尝试直接读取 refs/heads/main 未找到。
 5. 原实现 print 写换行；有参数的 input 会主动刷新。计划先测逐行返回是否早于退出，再选定刷新方式。协议使用 UTF-8 行和大小写敏感命令；stderr 单独保留。后续以 Tk 事件循环验证按钮、关闭和子进程回收。
 6. 新增本记录、提示词存档和 Python 缓存忽略规则，将原有参考文档纳入基线。
+
+## 第一轮 · 验证管道、选择启动参数
+
+1. 首次暂存因 .git/index.lock 写权限被拒；首次提权审核超时。按五个具体文件重试暂存成功。原解释器 HEAD 对应的本地分支引用读数为 e2c8c3d878bd285b73c13043cc010b2ea849e5bd。
+2. 创建 probe/peer.zby。循环调用无提示的 input()，用字符串比较决定响应；QUIT 在 print 后 break。空命令与未知命令均有一条应答。
+3. 在 PowerShell 通过 here-string 管道至 `python -`，使用 subprocess.Popen 分别执行 `python -B -m zby probe/peer.zby` 和 `python -B -u -m zby probe/peer.zby`。在两个子环境都移除 PYTHONUNBUFFERED，设置 PYTHONPATH 指向解释器 src。父进程写入 PING 和 LF 后 flush，用读线程和队列等待 2 秒，再发送 QUIT。
+
+| 子进程 | 发 QUIT 之前 | 发 QUIT 之后 | stderr / 退出码 |
+| --- | --- | --- | --- |
+| 默认缓冲 | 2 秒未收到行，poll() 为 None | 收到 PONG LF、BYE LF | 空 / 0 |
+| 加 -u | 收到 PONG LF，poll() 为 None | 收到 BYE LF | 空 / 0 |
+
+4. 两组完整输出均符合规范 §10.2。逐行输出与管道的刷新时机是两个条件，故原型启动固定使用 -u。基线暂存差异检查通过，提交 96913c1，仅包含两个参考文档、提示词、记录、忽略规则。
+
+## 第一轮 · 窗口与验收
+
+1. 创建 probe/window.py。单个 ZBY 进程贯穿整次窗口会话，Python 只负责传输和显示。后台线程读 stdout 并投递队列，Tk 用 after 收取。stderr 单独写临时文件，避免两条输出管道互相阻塞。普通请求应答前禁用指令按钮；关闭允许在请求在途时追加 QUIT；3 秒响应期限用于处理卡住的子进程。
+2. 创建 tests/test_probe.py，从公开协议独立定义期望。以下两条命令分别运行，测试驱动均退出 0，unittest 在 stderr 输出 OK；协议子进程的流由断言分别核对。
+
+| 命令 | 实测结果 |
+| --- | --- |
+| `python -m unittest discover -s tests -v -k ProtocolTests` | 2 项通过，0.340 秒。同一进程连续 20 组 PING/STATUS，各得 PONG/READY，再发空行和小写 ping，各得 ERR UNKNOWN；QUIT 得 BYE，退出 0、stderr 为空。另开进程写 PING CRLF 后关闭 stdin，stdout 精确为 PONG LF，stderr 含 InputError 和 EOF，退出 1。 |
+| `python -m unittest discover -s tests -v -k WindowTests` | 2 项通过，0.803 秒。Tk 窗口已映射，实际调用按钮得到应答，在途 PING 后调用标题栏注册的关闭回调，最终标签 BYE、进程退出 0、根窗口销毁。另一窗口触发子进程 EOF 后显示诊断与退出码，指令按钮禁用。 |
+
+3. 单独复核异常路径，执行 `python -c "from probe.window import launch; from subprocess import PIPE; p=launch(PIPE); out,err=p.communicate(b'PING\r\n',timeout=5); print(repr(out)); print(err.decode()); print(p.returncode)"`。初次宿主终端展示中文乱码，设置 `$env:PYTHONIOENCODING='utf-8'` 后重跑，诊断为 `peer.zby:2:27: InputError: 输入流已结束（EOF）`，包含源码和位置标记。子进程行为一致。
+4. 创建 README.md，记录窗口命令、直接解释器命令、环境变量、行协议和复测方法。技术验收完成，课程用户审核待进行。当前 peer.zby 共 13 个非空物理行，属于探针；最终游戏的 200 行有效代码验收留在后续阶段。现有 3 秒期限只在本机短命令上验证，完整游戏的状态大小和响应耗时尚待测量。
